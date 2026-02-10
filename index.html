@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Space Shooter</title>
+  <style>
+    body {
+      margin: 0;
+      background: black;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      font-family: monospace;
+      color: white;
+    }
+
+    .container {
+      display: flex;
+      gap: 20px;
+    }
+
+    canvas {
+      border: 4px solid white;
+      image-rendering: pixelated;
+      background: black;
+    }
+
+    .side-panel {
+      width: 220px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .side-panel h3 {
+      margin-top: 0;
+      text-decoration: underline;
+    }
+
+    .title {
+      text-align: center;
+      font-size: 18px;
+      margin-bottom: 5px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div>
+    <div class="title">🚀 SPACE SHOOTER 🚀</div>
+    <canvas id="game" width="320" height="480"></canvas>
+  </div>
+
+  <div class="side-panel">
+    <h3>HOW TO PLAY</h3>
+    ← → Move<br>
+    SPACE Shoot<br><br>
+
+    <h3>RULES</h3>
+    • Enemies get faster every <b>300 points</b><br>
+    • Enemies get smaller & harder to hit<br>
+    • Every <b>30 seconds</b>, earn <b>200 points</b><br>
+    • Fail the score check → GAME OVER<br><br>
+
+    <h3>SCORE</h3>
+    Score: <span id="score">0</span><br>
+    High Score: <span id="highScore">0</span>
+  </div>
+</div>
+
+<script>
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+
+  const scoreEl = document.getElementById("score");
+  const highScoreEl = document.getElementById("highScore");
+
+  let score = 0;
+  let highScore = localStorage.getItem("highScore") || 0;
+  highScoreEl.textContent = highScore;
+
+  let difficultyLevel = 1;
+  let lastScoreCheckpoint = 0;
+  let lastTimeCheckpoint = Date.now();
+
+  let keys = {};
+  let bullets = [];
+  let enemies = [];
+  let gameOver = false;
+
+  const player = {
+    x: canvas.width / 2 - 10,
+    y: canvas.height - 50,
+    speed: 3
+  };
+
+  document.addEventListener("keydown", e => keys[e.code] = true);
+  document.addEventListener("keyup", e => keys[e.code] = false);
+
+  function shoot() {
+    bullets.push({
+      x: player.x + 9,
+      y: player.y,
+      speed: 6
+    });
+  }
+
+  function spawnEnemy() {
+    const size = Math.max(8, 20 - difficultyLevel * 2);
+    enemies.push({
+      x: Math.random() * (canvas.width - size),
+      y: -size,
+      size,
+      speed: 1.5 + difficultyLevel * 0.6
+    });
+  }
+
+  setInterval(spawnEnemy, 900);
+
+  function updateDifficulty() {
+    if (score - lastScoreCheckpoint >= 300) {
+      difficultyLevel++;
+      lastScoreCheckpoint = score;
+    }
+  }
+
+  function checkTimePressure() {
+    if (Date.now() - lastTimeCheckpoint >= 30000) {
+      if (score < lastScoreCheckpoint + 200) {
+        gameOver = true;
+      }
+      lastTimeCheckpoint = Date.now();
+      lastScoreCheckpoint = score;
+    }
+  }
+
+  function update() {
+    if (gameOver) return;
+
+    if (keys["ArrowLeft"]) player.x -= player.speed;
+    if (keys["ArrowRight"]) player.x += player.speed;
+
+    if (keys["Space"]) {
+      if (!keys["_shoot"]) {
+        shoot();
+        keys["_shoot"] = true;
+      }
+    } else {
+      keys["_shoot"] = false;
+    }
+
+    player.x = Math.max(0, Math.min(canvas.width - 20, player.x));
+
+    bullets.forEach(b => b.y -= b.speed);
+    bullets = bullets.filter(b => b.y > 0);
+
+    enemies.forEach(e => e.y += e.speed);
+
+    enemies.forEach((e, ei) => {
+      bullets.forEach((b, bi) => {
+        if (
+          b.x < e.x + e.size &&
+          b.x + 2 > e.x &&
+          b.y < e.y + e.size &&
+          b.y + 6 > e.y
+        ) {
+          enemies.splice(ei, 1);
+          bullets.splice(bi, 1);
+          score += 10;
+          scoreEl.textContent = score;
+        }
+      });
+
+      if (
+        player.x < e.x + e.size &&
+        player.x + 20 > e.x &&
+        player.y < e.y + e.size &&
+        player.y + 20 > e.y
+      ) {
+        gameOver = true;
+      }
+    });
+
+    enemies = enemies.filter(e => e.y < canvas.height + 20);
+
+    updateDifficulty();
+    checkTimePressure();
+  }
+
+  function drawJet(x, y) {
+    ctx.fillStyle = "lime";
+    ctx.fillRect(x + 8, y, 4, 20);
+    ctx.fillRect(x + 2, y + 10, 16, 4);
+    ctx.fillRect(x + 6, y + 16, 8, 4);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    drawJet(player.x, player.y);
+
+    ctx.fillStyle = "white";
+    bullets.forEach(b => ctx.fillRect(b.x, b.y, 2, 6));
+
+    ctx.fillStyle = "red";
+    enemies.forEach(e =>
+      ctx.fillRect(e.x, e.y, e.size, e.size)
+    );
+
+    if (gameOver) {
+      ctx.fillStyle = "white";
+      ctx.font = "16px monospace";
+      ctx.fillText("GAME OVER", 100, 220);
+      ctx.fillText("Refresh to restart", 65, 250);
+
+      if (score > highScore) {
+        localStorage.setItem("highScore", score);
+        highScoreEl.textContent = score;
+      }
+    }
+  }
+
+  function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  loop();
+</script>
+
+</body>
+</html>
